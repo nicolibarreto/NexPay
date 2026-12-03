@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { transactionRepository } from "./transaction-repository.js";
 import { transactionStatuses, paymentMethods } from "./types.js";
+import { mapSeFazStatus, SeFazError, seFazClient } from "./se-faz-client.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -13,6 +14,7 @@ const createTransactionSchema = z.object({
   currency: z.string().trim().length(3).transform((value) => value.toUpperCase()).default("BRL"),
   method: z.enum(paymentMethods),
   description: z.string().trim().max(500).optional(),
+  buyerId: z.string().trim().min(1).max(100).optional(),
 }).strict();
 
 const listQuerySchema = z.object({
@@ -22,19 +24,50 @@ const listQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 }).strict();
 
+app.get("/", (_request, response) => response.json({
+  name: "NexPay API",
+  status: "ok",
+  provider: "Se Faz Gateway STAGING",
+  simulated: true,
+  endpoints: {
+    health: "GET /health",
+    createPayment: "POST /payments",
+    listPayments: "GET /payments",
+    getPayment: "GET /payments/:id",
+  },
+}));
+
 app.get("/health", (_request, response) => response.json({ status: "ok" }));
 
-app.post("/transactions", (request, response) => {
+app.post(["/payments", "/transactions"], async (request, response) => {
   const parsed = createTransactionSchema.safeParse(request.body);
   if (!parsed.success) {
     return response.status(400).json({ error: "Dados inválidos.", details: parsed.error.issues });
   }
 
+  seFazClient.assertConfigured();
   const transaction = transactionRepository.create(parsed.data);
-  return response.status(201).json({ data: transaction });
+  try {
+    const result = await seFazClient.createPayment({ ...parsed.data, id: transaction.id });
+    if (!result.id) throw new SeFazError("O Gateway Se Faz não retornou o ID do pagamento.");
+    transactionRepository.updateProviderInfo(transaction.id, result.id, result.simulated ?? true, result.pix_code ?? null);
+    transactionRepository.updateStatus(transaction.id, mapSeFazStatus(result.status));
+    return response.status(201).json({
+      data: transactionRepository.findById(transaction.id),
+    });
+  } catch (error) {
+    if (error instanceof SeFazError) {
+      return response.status(error.statusCode).json({
+        error: error.message,
+        paymentId: transaction.id,
+        status: transaction.status,
+      });
+    }
+    throw error;
+  }
 });
 
-app.get("/transactions", (request, response) => {
+app.get(["/payments", "/transactions"], (request, response) => {
   const parsed = listQuerySchema.safeParse(request.query);
   if (!parsed.success) {
     return response.status(400).json({ error: "Parâmetros inválidos.", details: parsed.error.issues });
@@ -48,10 +81,22 @@ app.get("/transactions", (request, response) => {
   });
 });
 
-app.get("/transactions/:id", (request, response) => {
-  const transaction = transactionRepository.findById(request.params.id);
+app.get(["/payments/:id", "/transactions/:id"], async (request, response) => {
+  const paymentId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+  let transaction = transactionRepository.findById(paymentId);
   if (!transaction) return response.status(404).json({ error: "Transação não encontrada." });
-  return response.json({ data: transaction });
+  let providerSync: "ok" | "unavailable" = "ok";
+  if (transaction.provider === "se_faz" && transaction.providerPaymentId) {
+    try {
+      const result = await seFazClient.getPayment(transaction.providerPaymentId);
+      transactionRepository.updateStatus(transaction.id, mapSeFazStatus(result.status));
+      transaction = transactionRepository.findById(transaction.id) ?? transaction;
+    } catch (error) {
+      if (!(error instanceof SeFazError)) throw error;
+      providerSync = "unavailable";
+    }
+  }
+  return response.json({ data: transaction, providerSync });
 });
 
 app.use((_request, response) => response.status(404).json({ error: "Rota não encontrada." }));
@@ -59,6 +104,9 @@ app.use((_request, response) => response.status(404).json({ error: "Rota não en
 const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
   if (error instanceof SyntaxError && "body" in error) {
     return response.status(400).json({ error: "JSON inválido." });
+  }
+  if (error instanceof SeFazError) {
+    return response.status(error.statusCode).json({ error: error.message });
   }
   console.error(error);
   return response.status(500).json({ error: "Erro interno do servidor." });

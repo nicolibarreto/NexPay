@@ -17,6 +17,10 @@ database.exec(`
     method TEXT NOT NULL CHECK (method IN ('pix', 'credit_card', 'debit_card', 'boleto')),
     status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'failed', 'cancelled')),
     description TEXT,
+    provider TEXT NOT NULL DEFAULT 'se_faz',
+    provider_payment_id TEXT,
+    provider_pix_code TEXT,
+    simulated INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -24,3 +28,20 @@ database.exec(`
   CREATE INDEX IF NOT EXISTS transactions_status_idx ON transactions(status);
   CREATE INDEX IF NOT EXISTS transactions_created_at_idx ON transactions(created_at DESC);
 `);
+
+const transactionColumns = new Set(
+  (database.pragma("table_info(transactions)") as Array<{ name: string }>).map((column) => column.name),
+);
+if (!transactionColumns.has("provider")) {
+  database.exec("ALTER TABLE transactions ADD COLUMN provider TEXT NOT NULL DEFAULT 'legacy'");
+}
+database.exec("UPDATE transactions SET provider = 'legacy' WHERE provider <> 'se_faz'");
+if (!transactionColumns.has("provider_payment_id")) {
+  database.exec("ALTER TABLE transactions ADD COLUMN provider_payment_id TEXT");
+}
+if (!transactionColumns.has("provider_pix_code")) {
+  database.exec("ALTER TABLE transactions ADD COLUMN provider_pix_code TEXT");
+}
+if (!transactionColumns.has("simulated")) {
+  database.exec("ALTER TABLE transactions ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0");
+}

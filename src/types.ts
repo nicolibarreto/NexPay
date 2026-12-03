@@ -1,4 +1,4 @@
-export const paymentMethods = ["pix", "credit_card", "debit_card", "boleto"] as const;
+export const paymentMethods = ["pix", "credit_card"] as const;
 export type PaymentMethod = (typeof paymentMethods)[number];
 
 export const transactionStatuses = ["pending", "paid", "failed", "cancelled"] as const;
@@ -11,6 +11,11 @@ export interface Transaction {
   currency: string;
   method: PaymentMethod;
   status: TransactionStatus;
+  provider: "se_faz" | "legacy";
+  providerPaymentId: string | null;
+  simulated: boolean;
+  providerEnvironment: "staging" | null;
+  providerPixCode: string | null;
   description: string | null;
   createdAt: string;
   updatedAt: string;

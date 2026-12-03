@@ -9,6 +9,10 @@ interface TransactionRow {
   currency: string;
   method: PaymentMethod;
   status: TransactionStatus;
+  provider: "se_faz" | "legacy";
+  provider_payment_id: string | null;
+  provider_pix_code: string | null;
+  simulated: number;
   description: string | null;
   created_at: string;
   updated_at: string;
@@ -22,6 +26,11 @@ function toTransaction(row: TransactionRow): Transaction {
     currency: row.currency,
     method: row.method,
     status: row.status,
+    provider: row.provider,
+    providerPaymentId: row.provider_payment_id,
+    simulated: row.simulated === 1,
+    providerEnvironment: row.provider === "se_faz" ? "staging" : null,
+    providerPixCode: row.provider_pix_code,
     description: row.description,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -41,8 +50,8 @@ export const transactionRepository = {
     const id = randomUUID();
     const now = new Date().toISOString();
     database.prepare(`
-      INSERT INTO transactions (id, order_id, amount_in_cents, currency, method, status, description, created_at, updated_at)
-      VALUES (@id, @orderId, @amountInCents, @currency, @method, 'pending', @description, @now, @now)
+      INSERT INTO transactions (id, order_id, amount_in_cents, currency, method, status, description, provider, simulated, created_at, updated_at)
+      VALUES (@id, @orderId, @amountInCents, @currency, @method, 'pending', @description, 'se_faz', 1, @now, @now)
     `).run({ ...input, id, now, description: input.description ?? null });
     return toTransaction(selectById.get(id) as TransactionRow);
   },
@@ -50,6 +59,17 @@ export const transactionRepository = {
   findById(id: string): Transaction | undefined {
     const row = selectById.get(id) as TransactionRow | undefined;
     return row ? toTransaction(row) : undefined;
+  },
+
+  updateProviderInfo(id: string, providerPaymentId: string | null, simulated: boolean, pixCode: string | null): void {
+    database.prepare(`
+      UPDATE transactions SET provider_payment_id = ?, simulated = ?, provider_pix_code = ?, updated_at = ? WHERE id = ?
+    `).run(providerPaymentId, simulated ? 1 : 0, pixCode, new Date().toISOString(), id);
+  },
+
+  updateStatus(id: string, status: TransactionStatus): void {
+    database.prepare("UPDATE transactions SET status = ?, updated_at = ? WHERE id = ?")
+      .run(status, new Date().toISOString(), id);
   },
 
   list(filters: {
