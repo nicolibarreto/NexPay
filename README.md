@@ -2,6 +2,17 @@
 
 API REST em Node.js e TypeScript para criar e consultar pagamentos de pedidos. Os registros ficam persistidos em SQLite local e a API se integra ao Gateway STAGING do Juntos se Faz.
 
+## Organização do código
+
+- `src/app.ts` configura o Express e conecta os middlewares e rotas.
+- `src/routes/` mapeia os caminhos HTTP para os controladores.
+- `src/controllers/` valida a entrada HTTP, chama os serviços e monta as respostas.
+- `src/validation/` concentra os schemas Zod para corpos, consultas e IDs.
+- `src/services/` contém os fluxos de negócio de criação, listagem e consulta de pagamentos.
+- `src/transaction-repository.ts` concentra consultas e gravações de transações; `src/database.ts` configura o SQLite e suas migrações.
+- `src/se-faz-client.ts` encapsula a comunicação e tradução de erros do Gateway Se Faz.
+- `src/middleware/` contém validação de tipo de conteúdo e tratamento de erros HTTP.
+
 ## Requisitos e execução
 
 - Node.js 20 ou superior
