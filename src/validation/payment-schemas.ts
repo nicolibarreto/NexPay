@@ -15,9 +15,15 @@ export const createPaymentSchema = z.object({
 export const listPaymentsQuerySchema = z.object({
   orderId: z.string().trim().min(1).max(100).optional(),
   status: z.enum(transactionStatuses).optional(),
+  createdFrom: z.string().datetime({ offset: true }).transform((value) => new Date(value).toISOString()).optional(),
+  createdTo: z.string().datetime({ offset: true }).transform((value) => new Date(value).toISOString()).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
-}).strict();
+}).strict().superRefine((query, context) => {
+  if (query.createdFrom && query.createdTo && query.createdFrom > query.createdTo) {
+    context.addIssue({ code: "custom", path: ["createdTo"], message: "createdTo deve ser igual ou posterior a createdFrom." });
+  }
+});
 
 export const paymentIdSchema = z.string().uuid();
 

@@ -108,6 +108,8 @@ export const transactionRepository = {
   list(filters: {
     orderId?: string;
     status?: TransactionStatus;
+    createdFrom?: string;
+    createdTo?: string;
     limit: number;
     offset: number;
   }): Transaction[] {
@@ -121,6 +123,14 @@ export const transactionRepository = {
       conditions.push("status = ?");
       values.push(filters.status);
     }
+    if (filters.createdFrom) {
+      conditions.push("created_at >= ?");
+      values.push(filters.createdFrom);
+    }
+    if (filters.createdTo) {
+      conditions.push("created_at <= ?");
+      values.push(filters.createdTo);
+    }
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const rows = database.prepare(`
       SELECT * FROM transactions ${where}
@@ -129,9 +139,9 @@ export const transactionRepository = {
     return rows.map(toTransaction);
   },
 
-  count(filters: { orderId?: string; status?: TransactionStatus }): number {
+  count(filters: { orderId?: string; status?: TransactionStatus; createdFrom?: string; createdTo?: string }): number {
     const conditions: string[] = [];
-    const values: string[] = [];
+    const values: unknown[] = [];
     if (filters.orderId) {
       conditions.push("order_id = ?");
       values.push(filters.orderId);
@@ -139,6 +149,14 @@ export const transactionRepository = {
     if (filters.status) {
       conditions.push("status = ?");
       values.push(filters.status);
+    }
+    if (filters.createdFrom) {
+      conditions.push("created_at >= ?");
+      values.push(filters.createdFrom);
+    }
+    if (filters.createdTo) {
+      conditions.push("created_at <= ?");
+      values.push(filters.createdTo);
     }
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     return (database.prepare(`SELECT COUNT(*) AS total FROM transactions ${where}`)

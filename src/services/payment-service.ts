@@ -59,8 +59,8 @@ export const paymentService = {
   },
 
   list(query: ListPaymentsQuery) {
-    const { orderId, status, limit, offset } = query;
-    const filters = { orderId, status };
+    const { orderId, status, createdFrom, createdTo, limit, offset } = query;
+    const filters = { orderId, status, createdFrom, createdTo };
     return {
       data: transactionRepository.list({ ...filters, limit, offset }),
       pagination: { limit, offset, total: transactionRepository.count(filters) },

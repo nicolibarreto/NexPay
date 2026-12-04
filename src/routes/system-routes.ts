@@ -12,6 +12,8 @@ router.get("/", (_request, response) => response.json({
     createPayment: "POST /payments",
     listPayments: "GET /payments",
     getPayment: "GET /payments/:id",
+    docs: "GET /docs",
+    openApi: "GET /openapi.json",
   },
 }));
 
