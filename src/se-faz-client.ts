@@ -10,7 +10,7 @@ interface SeFazPaymentResponse {
 }
 
 export class SeFazError extends Error {
-  constructor(message: string, readonly statusCode = 502) {
+  constructor(message: string, readonly statusCode = 502, readonly outcomeUnknown = false) {
     super(message);
     this.name = "SeFazError";
   }
@@ -43,18 +43,18 @@ async function request(path: string, init: RequestInit = {}): Promise<SeFazPayme
   } catch (error) {
     throw new SeFazError(error instanceof Error && error.name === "TimeoutError"
       ? "O Gateway Se Faz não respondeu a tempo."
-      : "Não foi possível conectar ao Gateway Se Faz STAGING.");
+      : "Não foi possível conectar ao Gateway Se Faz STAGING.", 502, true);
   }
 
   let result: SeFazPaymentResponse;
   try {
     result = await response.json() as SeFazPaymentResponse;
   } catch {
-    throw new SeFazError("O Gateway Se Faz retornou uma resposta inválida.");
+    throw new SeFazError("O Gateway Se Faz retornou uma resposta inválida.", 502, true);
   }
   if (!response.ok) {
     const statusCode = response.status === 401 ? 503 : response.status;
-    throw new SeFazError(result.error ?? "O Gateway Se Faz recusou a solicitação.", statusCode);
+    throw new SeFazError(result.error ?? "O Gateway Se Faz recusou a solicitação.", statusCode, response.status >= 500);
   }
   return result;
 }
@@ -62,6 +62,7 @@ async function request(path: string, init: RequestInit = {}): Promise<SeFazPayme
 export function mapSeFazStatus(status: string | undefined): TransactionStatus {
   switch (status?.toLowerCase()) {
     case "approved": return "paid";
+    case "paid": return "paid";
     case "declined":
     case "failed": return "failed";
     case "cancelled": return "cancelled";

@@ -16,6 +16,7 @@ export interface Transaction {
   simulated: boolean;
   providerEnvironment: "staging" | null;
   providerPixCode: string | null;
+  integrationError: string | null;
   description: string | null;
   createdAt: string;
   updatedAt: string;

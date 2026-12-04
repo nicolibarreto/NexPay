@@ -58,6 +58,12 @@ Consulta um pagamento salvo localmente e consulta também o endpoint de detalhe 
 
 As rotas `/transactions` continuam disponíveis como aliases para compatibilidade.
 
+## Estados e falhas de integração
+
+Uma transação começa como `pending`. Respostas do Gateway podem movê-la para `paid`, `failed` ou `cancelled`; respostas intermediárias ou desconhecidas mantêm `pending`. Estados terminais não são revertidos por consultas posteriores ao provedor. Cada atualização de estado e dos dados de retorno do Gateway é gravada atomicamente no SQLite.
+
+Falhas definitivas do Gateway (por exemplo, rejeições HTTP 4xx) salvam `integrationError` e marcam a transação como `failed`. Falhas de rede, timeout ou erro HTTP 5xx têm resultado incerto: a transação permanece `pending`, recebe `integrationError` e a resposta informa `outcomeUnknown: true`, pois o provedor pode ter processado a solicitação antes da falha. Em `GET /payments/:id`, uma falha na sincronização é indicada por `providerSync: "unavailable"`, preservando o último estado salvo.
+
 O Gateway STAGING simula respostas e não persiste os pagamentos do lado do provedor. O banco SQLite do NexPay mantém a cópia local criada pela API. O token de staging pode ser obtido após ativar uma conta de desenvolvedor no portal do [Gateway Se Faz](https://www.juntosefaz.com.br/gateway).
 
 ### `GET /health`

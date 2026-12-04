@@ -12,6 +12,7 @@ interface TransactionRow {
   provider: "se_faz" | "legacy";
   provider_payment_id: string | null;
   provider_pix_code: string | null;
+  integration_error: string | null;
   simulated: number;
   description: string | null;
   created_at: string;
@@ -31,6 +32,7 @@ function toTransaction(row: TransactionRow): Transaction {
     simulated: row.simulated === 1,
     providerEnvironment: row.provider === "se_faz" ? "staging" : null,
     providerPixCode: row.provider_pix_code,
+    integrationError: row.integration_error,
     description: row.description,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -61,15 +63,46 @@ export const transactionRepository = {
     return row ? toTransaction(row) : undefined;
   },
 
-  updateProviderInfo(id: string, providerPaymentId: string | null, simulated: boolean, pixCode: string | null): void {
-    database.prepare(`
-      UPDATE transactions SET provider_payment_id = ?, simulated = ?, provider_pix_code = ?, updated_at = ? WHERE id = ?
-    `).run(providerPaymentId, simulated ? 1 : 0, pixCode, new Date().toISOString(), id);
+  applyProviderResult(input: {
+    id: string;
+    providerPaymentId?: string | null;
+    simulated?: boolean;
+    pixCode?: string | null;
+    status: TransactionStatus;
+  }): void {
+    database.transaction(() => {
+      const current = selectById.get(input.id) as TransactionRow | undefined;
+      if (!current) return;
+      // Once a payment reaches a terminal state, later provider responses cannot reverse it.
+      const status = current.status === "pending" ? input.status : current.status;
+      database.prepare(`
+        UPDATE transactions SET
+          status = ?,
+          provider_payment_id = COALESCE(?, provider_payment_id),
+          simulated = COALESCE(?, simulated),
+          provider_pix_code = COALESCE(?, provider_pix_code),
+          integration_error = NULL,
+          updated_at = ?
+        WHERE id = ?
+      `).run(
+        status,
+        input.providerPaymentId ?? null,
+        input.simulated === undefined ? null : input.simulated ? 1 : 0,
+        input.pixCode ?? null,
+        new Date().toISOString(),
+        input.id,
+      );
+    })();
   },
 
-  updateStatus(id: string, status: TransactionStatus): void {
-    database.prepare("UPDATE transactions SET status = ?, updated_at = ? WHERE id = ?")
-      .run(status, new Date().toISOString(), id);
+  recordIntegrationError(id: string, message: string, definitiveFailure: boolean): void {
+    database.prepare(`
+      UPDATE transactions SET
+        status = CASE WHEN status = 'pending' AND ? = 1 THEN 'failed' ELSE status END,
+        integration_error = ?,
+        updated_at = ?
+      WHERE id = ?
+    `).run(definitiveFailure ? 1 : 0, message.trim().slice(0, 500), new Date().toISOString(), id);
   },
 
   list(filters: {

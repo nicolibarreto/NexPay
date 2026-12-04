@@ -20,6 +20,7 @@ database.exec(`
     provider TEXT NOT NULL DEFAULT 'se_faz',
     provider_payment_id TEXT,
     provider_pix_code TEXT,
+    integration_error TEXT,
     simulated INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -41,6 +42,9 @@ if (!transactionColumns.has("provider_payment_id")) {
 }
 if (!transactionColumns.has("provider_pix_code")) {
   database.exec("ALTER TABLE transactions ADD COLUMN provider_pix_code TEXT");
+}
+if (!transactionColumns.has("integration_error")) {
+  database.exec("ALTER TABLE transactions ADD COLUMN integration_error TEXT");
 }
 if (!transactionColumns.has("simulated")) {
   database.exec("ALTER TABLE transactions ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0");

@@ -49,21 +49,31 @@ app.post(["/payments", "/transactions"], async (request, response) => {
   const transaction = transactionRepository.create(parsed.data);
   try {
     const result = await seFazClient.createPayment({ ...parsed.data, id: transaction.id });
-    if (!result.id) throw new SeFazError("O Gateway Se Faz não retornou o ID do pagamento.");
-    transactionRepository.updateProviderInfo(transaction.id, result.id, result.simulated ?? true, result.pix_code ?? null);
-    transactionRepository.updateStatus(transaction.id, mapSeFazStatus(result.status));
-    return response.status(201).json({
-      data: transactionRepository.findById(transaction.id),
+    if (!result.id) throw new SeFazError("O Gateway Se Faz não retornou o ID do pagamento.", 502, true);
+    transactionRepository.applyProviderResult({
+      id: transaction.id,
+      providerPaymentId: result.id,
+      simulated: result.simulated ?? true,
+      pixCode: result.pix_code ?? null,
+      status: mapSeFazStatus(result.status),
     });
+    return response.status(201).json({ data: transactionRepository.findById(transaction.id) });
   } catch (error) {
-    if (error instanceof SeFazError) {
-      return response.status(error.statusCode).json({
-        error: error.message,
-        paymentId: transaction.id,
-        status: transaction.status,
-      });
-    }
-    throw error;
+    const integrationError = error instanceof SeFazError
+      ? error
+      : new SeFazError("Falha inesperada ao integrar com o Gateway Se Faz.", 502, true);
+    transactionRepository.recordIntegrationError(
+      transaction.id,
+      integrationError.message,
+      !integrationError.outcomeUnknown,
+    );
+    const savedTransaction = transactionRepository.findById(transaction.id);
+    return response.status(integrationError.statusCode).json({
+      error: integrationError.message,
+      paymentId: transaction.id,
+      status: savedTransaction?.status ?? "pending",
+      outcomeUnknown: integrationError.outcomeUnknown,
+    });
   }
 });
 
@@ -89,10 +99,12 @@ app.get(["/payments/:id", "/transactions/:id"], async (request, response) => {
   if (transaction.provider === "se_faz" && transaction.providerPaymentId) {
     try {
       const result = await seFazClient.getPayment(transaction.providerPaymentId);
-      transactionRepository.updateStatus(transaction.id, mapSeFazStatus(result.status));
+      transactionRepository.applyProviderResult({ id: transaction.id, status: mapSeFazStatus(result.status) });
       transaction = transactionRepository.findById(transaction.id) ?? transaction;
     } catch (error) {
       if (!(error instanceof SeFazError)) throw error;
+      transactionRepository.recordIntegrationError(transaction.id, error.message, false);
+      transaction = transactionRepository.findById(transaction.id) ?? transaction;
       providerSync = "unavailable";
     }
   }
