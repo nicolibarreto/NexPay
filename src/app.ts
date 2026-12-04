@@ -11,7 +11,9 @@ app.use(express.json({ limit: "16kb" }));
 const createTransactionSchema = z.object({
   orderId: z.string().trim().min(1).max(100),
   amountInCents: z.number().int().positive().max(100_000_000),
-  currency: z.string().trim().length(3).transform((value) => value.toUpperCase()).default("BRL"),
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/, "Informe uma moeda de três letras.")
+    .transform((value) => value.toUpperCase())
+    .refine((value) => value === "BRL", "A moeda suportada é BRL.").default("BRL"),
   method: z.enum(paymentMethods),
   description: z.string().trim().max(500).optional(),
   buyerId: z.string().trim().min(1).max(100).optional(),
@@ -21,8 +23,18 @@ const listQuerySchema = z.object({
   orderId: z.string().trim().min(1).max(100).optional(),
   status: z.enum(transactionStatuses).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 }).strict();
+
+const paymentIdSchema = z.string().uuid();
+
+function requireJson(request: express.Request, response: express.Response, next: express.NextFunction): void {
+  if (!request.is("application/json")) {
+    response.status(415).json({ error: "Content-Type deve ser application/json." });
+    return;
+  }
+  next();
+}
 
 app.get("/", (_request, response) => response.json({
   name: "NexPay API",
@@ -39,7 +51,7 @@ app.get("/", (_request, response) => response.json({
 
 app.get("/health", (_request, response) => response.json({ status: "ok" }));
 
-app.post(["/payments", "/transactions"], async (request, response) => {
+app.post(["/payments", "/transactions"], requireJson, async (request, response) => {
   const parsed = createTransactionSchema.safeParse(request.body);
   if (!parsed.success) {
     return response.status(400).json({ error: "Dados inválidos.", details: parsed.error.issues });
@@ -93,6 +105,10 @@ app.get(["/payments", "/transactions"], (request, response) => {
 
 app.get(["/payments/:id", "/transactions/:id"], async (request, response) => {
   const paymentId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+  const parsedId = paymentIdSchema.safeParse(paymentId);
+  if (!parsedId.success) {
+    return response.status(400).json({ error: "ID de transação inválido; informe um UUID." });
+  }
   let transaction = transactionRepository.findById(paymentId);
   if (!transaction) return response.status(404).json({ error: "Transação não encontrada." });
   let providerSync: "ok" | "unavailable" = "ok";
@@ -114,8 +130,15 @@ app.get(["/payments/:id", "/transactions/:id"], async (request, response) => {
 app.use((_request, response) => response.status(404).json({ error: "Rota não encontrada." }));
 
 const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
-  if (error instanceof SyntaxError && "body" in error) {
+  const parserError = error as { type?: string };
+  if (parserError.type === "entity.parse.failed" || (error instanceof SyntaxError && "body" in error)) {
     return response.status(400).json({ error: "JSON inválido." });
+  }
+  if (parserError.type === "entity.too.large") {
+    return response.status(413).json({ error: "Corpo da requisição excede o limite de 16 KB." });
+  }
+  if (parserError.type === "charset.unsupported" || parserError.type === "encoding.unsupported") {
+    return response.status(415).json({ error: "Charset ou codificação não suportados." });
   }
   if (error instanceof SeFazError) {
     return response.status(error.statusCode).json({ error: error.message });

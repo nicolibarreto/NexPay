@@ -70,4 +70,6 @@ O Gateway STAGING simula respostas e não persiste os pagamentos do lado do prov
 
 Retorna `{"status":"ok"}` para verificação de disponibilidade.
 
-Erros de entrada retornam `400` com detalhes de validação. Respostas de transação usam `{ "data": ... }`; listas também incluem paginação com total de registros.
+O corpo de `POST` deve usar `Content-Type: application/json`; campos desconhecidos são rejeitados. `orderId`, `amountInCents`, moeda `BRL`, método, descrição e `buyerId` são validados antes de chamar o provedor. `limit` vai de 1 a 100 e `offset` de 0 a 1.000.000. IDs de transação devem ser UUIDs.
+
+Erros de entrada retornam `400` com detalhes de validação; conteúdo acima de 16 KB retorna `413`, tipo de mídia ou codificação não suportados retornam `415`, transação inexistente ou rota não encontrada retornam `404`, falha de configuração do gateway retorna `503` e falha de integração retorna o status adequado do provedor (ou `502` para timeout/conectividade). Criações aceitas retornam `201`. Respostas de transação usam `{ "data": ... }`; listas também incluem paginação com total de registros.
