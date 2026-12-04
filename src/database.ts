@@ -1,8 +1,9 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { appConfig } from "./config/env.js";
 
-const databasePath = resolve(process.env.DATABASE_PATH ?? "data/nexpay.db");
+const databasePath = resolve(appConfig.databasePath);
 mkdirSync(dirname(databasePath), { recursive: true });
 
 export const database = new Database(databasePath);

@@ -1,5 +1,6 @@
 import { transactionRepository } from "../transaction-repository.js";
-import { mapSeFazStatus, SeFazError, seFazClient } from "../se-faz-client.js";
+import { mapSeFazStatus, seFazClient } from "../se-faz-client.js";
+import { SeFazError } from "../errors/se-faz-error.js";
 import type { Transaction, TransactionStatus } from "../types.js";
 import type { CreatePaymentInput, ListPaymentsQuery } from "../validation/payment-schemas.js";
 

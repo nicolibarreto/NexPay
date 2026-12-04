@@ -1,4 +1,8 @@
 import type { PaymentMethod, TransactionStatus } from "./types.js";
+import { getSeFazConfig } from "./config/env.js";
+import { SeFazError } from "./errors/se-faz-error.js";
+
+export { SeFazError } from "./errors/se-faz-error.js";
 
 interface SeFazPaymentResponse {
   id?: string;
@@ -9,30 +13,13 @@ interface SeFazPaymentResponse {
   error?: string;
 }
 
-export class SeFazError extends Error {
-  constructor(message: string, readonly statusCode = 502, readonly outcomeUnknown = false) {
-    super(message);
-    this.name = "SeFazError";
-  }
-}
-
-function config(): { token: string; baseUrl: string } {
-  const token = process.env.SEFAZ_API_TOKEN?.trim();
-  if (!token || /seu_token|placeholder|example|changeme/i.test(token)) {
-    throw new SeFazError("Configure SEFAZ_API_TOKEN com o token de staging do Gateway Se Faz.", 503);
-  }
-  return {
-    token,
-    baseUrl: process.env.SEFAZ_API_URL?.replace(/\/+$/, "") || "https://www.juntosefaz.com.br/gateway/api/v1",
-  };
-}
-
 async function request(path: string, init: RequestInit = {}): Promise<SeFazPaymentResponse> {
-  const settings = config();
+  const settings = getSeFazConfig();
   let response: Response;
   try {
     response = await fetch(`${settings.baseUrl}${path}`, {
       ...init,
+      redirect: "error",
       headers: {
         authorization: `Bearer ${settings.token}`,
         ...(init.body ? { "content-type": "application/json" } : {}),
@@ -72,7 +59,7 @@ export function mapSeFazStatus(status: string | undefined): TransactionStatus {
 
 export const seFazClient = {
   assertConfigured(): void {
-    config();
+    getSeFazConfig();
   },
 
   async createPayment(input: {

@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from "express";
-import { SeFazError } from "../se-faz-client.js";
+import { SeFazError } from "../errors/se-faz-error.js";
 
 export const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
   const parserError = error as { type?: string };

@@ -1,13 +1,9 @@
 import app from "./app.js";
+import { appConfig } from "./config/env.js";
 import { database } from "./database.js";
 
-const port = Number(process.env.PORT ?? 3000);
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT deve ser um número entre 1 e 65535.");
-}
-
-const server = app.listen(port, () => {
-  console.log(`NexPay API disponível em http://localhost:${port}`);
+const server = app.listen(appConfig.port, () => {
+  console.log(`NexPay API disponível em http://localhost:${appConfig.port}`);
 });
 
 function shutdown(): void {

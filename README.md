@@ -38,6 +38,12 @@ npm start
 
 Por padrão, a API escuta na porta `3000`, usa o staging do Juntos se Faz e cria o banco em `data/nexpay.db`. Configure `PORT` ou `DATABASE_PATH` para alterar esses valores.
 
+## Configuração e credenciais
+
+Para desenvolvimento local, copie `.env.example` para `.env` e preencha o token sandbox nesse arquivo local. `.env` e variantes (`.env.*`) são ignorados pelo Git; somente `.env.example`, que contém um valor fictício, deve ser versionado. Não coloque tokens no código, em respostas HTTP, em logs ou em commits. Em hospedagem, injete `SEFAZ_API_TOKEN` pelo mecanismo de segredos do ambiente, sem salvar o valor na imagem ou no repositório.
+
+As configurações são centralizadas em `src/config/env.ts`. `PORT` e `DATABASE_PATH` são validados/usam padrões seguros; a URL do gateway deve usar HTTPS e não pode conter credenciais na URL, query ou fragmento. Redirecionamentos HTTP do gateway são rejeitados para impedir o encaminhamento do token. Se o token estiver ausente ou ainda for o valor de exemplo, pagamentos retornam `503`; o token não é impresso pelo aplicativo.
+
 ## Endpoints
 
 ### `POST /payments`
